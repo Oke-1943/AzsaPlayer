@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -91,6 +92,34 @@ fun AppRoot() {
         }
         Surface(root) {
             val context = LocalContext.current
+            // 前回アプリが停止していたら、その記録を見せる（共有するかは利用者が決める）
+            var crash by remember { mutableStateOf(io.github.oke1943.azsaplayer.CrashLog.read(context)) }
+            crash?.let { text ->
+                val close = { io.github.oke1943.azsaplayer.CrashLog.clear(context); crash = null }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = close,
+                    title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(io.github.oke1943.azsaplayer.R.string.crash_title)) },
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(io.github.oke1943.azsaplayer.R.string.crash_message))
+                            androidx.compose.material3.Text(
+                                text, style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 8.dp).heightIn(max = 240.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { context.startActivity(io.github.oke1943.azsaplayer.CrashLog.shareIntent(text)) }) {
+                            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(io.github.oke1943.azsaplayer.R.string.crash_share))
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = close) {
+                            androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(io.github.oke1943.azsaplayer.R.string.close))
+                        }
+                    },
+                )
+            }
             var hasStorageAccess by remember { mutableStateOf(StorageAccess.hasAny(context)) }
             LifecycleResumeEffect(Unit) {
                 hasStorageAccess = StorageAccess.hasAny(context)

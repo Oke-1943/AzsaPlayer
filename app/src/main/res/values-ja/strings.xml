@@ -292,4 +292,7 @@
     <string name="add_all_to_playlist">すべてプレイリストに追加…</string>
     <string name="select_to_add">選んでプレイリストに追加…</string>
     <string name="set_mini_player_height">ミニプレーヤーの高さ</string>
+    <string name="crash_title">前回アプリが停止しました</string>
+    <string name="crash_message">アプリが停止した原因の記録です。「共有」でメールやメモなどに送れます。この記録は端末の中にだけ保存され、自動で送られることはありません。</string>
+    <string name="crash_share">共有</string>
 </resources>

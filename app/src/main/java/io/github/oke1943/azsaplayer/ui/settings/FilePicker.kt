@@ -45,7 +45,7 @@ fun FilePickerDialog(
     onPick: (File) -> Unit,
 ) {
     val context = LocalContext.current
-    val roots = remember { LibraryScanner.storageRoots(context) }
+    val roots = remember { runCatching { LibraryScanner.storageRoots(context) }.getOrDefault(emptyList()).distinctBy { it.path } }
     var dir by remember { mutableStateOf<File?>(null) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -58,10 +58,16 @@ fun FilePickerDialog(
                     if (pickFolder && current != null) {
                         Button(onClick = { onPick(current) }, modifier = Modifier.padding(16.dp)) { Text(stringResource(R.string.picker_choose_folder)) }
                     }
+                    // 端末によっては一覧の取得や種類の判定で例外が出たり、同じ項目が重複したりするので、安全に扱う
                     val entries = remember(current) {
-                        if (current == null) roots else (current.listFiles()?.toList() ?: emptyList())
-                            .filter { !it.name.startsWith(".") && (it.isDirectory || (!pickFolder && it.extension.lowercase() in extensions)) }
-                            .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+                        if (current == null) roots else runCatching {
+                            (current.listFiles()?.toList() ?: emptyList())
+                                .mapNotNull { f -> runCatching { Entry(f, f.isDirectory) }.getOrNull() }
+                                .filter { !it.file.name.startsWith(".") && (it.dir || (!pickFolder && it.file.extension.lowercase() in extensions)) }
+                                .distinctBy { it.file.path }
+                                .sortedWith(compareBy({ !it.dir }, { it.file.name.lowercase() }))
+                                .map { it.file }
+                        }.getOrDefault(emptyList())
                     }
                     if (entries.isEmpty()) {
                         Text(stringResource(R.string.picker_empty), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -82,3 +88,5 @@ fun FilePickerDialog(
         }
     }
 }
+
+private class Entry(val file: File, val dir: Boolean)

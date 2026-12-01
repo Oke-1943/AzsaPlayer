@@ -293,4 +293,7 @@
     <string name="add_all_to_playlist">Add all to playlist…</string>
     <string name="select_to_add">Select and add to playlist…</string>
     <string name="set_mini_player_height">Mini player height</string>
+    <string name="crash_title">The app stopped last time</string>
+    <string name="crash_message">This is a record of why the app stopped. Use Share to send it by email, notes and so on. It is kept only on this device and is never sent automatically.</string>
+    <string name="crash_share">Share</string>
 </resources>
