@@ -138,6 +138,9 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
         player.addListener(PlayerEvents())
+        PlaybackLog.add(this, "service started")
+        // 音の出力先（Bluetoothイヤホンなど）がつながった・切れたことを記録する
+        getSystemService(android.media.AudioManager::class.java).registerAudioDeviceCallback(deviceLog, handler)
 
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -167,11 +170,14 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        PlaybackLog.add(this, "app task removed (playing=${player.playWhenReady})")
         saveQueue()
         if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        PlaybackLog.add(this, "service stopped")
+        runCatching { getSystemService(android.media.AudioManager::class.java).unregisterAudioDeviceCallback(deviceLog) }
         listen.finish()
         saveQueue()
         handler.removeCallbacksAndMessages(null)
@@ -321,7 +327,35 @@ class PlaybackService : MediaSessionService() {
         return ids.mapNotNull { lib.tracksById[it] }.filter { it.e.playable }.map { MediaItems.build(it, joinSeparator) }
     }
 
+    private val deviceLog = object : android.media.AudioDeviceCallback() {
+        private fun name(d: android.media.AudioDeviceInfo) = "${d.productName} (type ${d.type})"
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) {
+            added.filter { it.isSink }.forEach { PlaybackLog.add(this@PlaybackService, "output connected: ${name(it)}") }
+        }
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) {
+            removed.filter { it.isSink }.forEach { PlaybackLog.add(this@PlaybackService, "output disconnected: ${name(it)}") }
+        }
+    }
+
     private inner class PlayerEvents : Player.Listener {
+        // ---- 調査用の記録：再生が止まった・始まった理由 ----
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val why = when (reason) {
+                Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "user or controller request"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "audio focus lost (another app or the system took the audio)"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "audio becoming noisy (output device disconnected)"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "remote"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "end of track (pause at end)"
+                Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> "suppressed too long"
+                else -> "reason $reason"
+            }
+            PlaybackLog.add(this@PlaybackService, (if (playWhenReady) "PLAY" else "PAUSE") + ": $why")
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(reason: Int) {
+            if (reason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) PlaybackLog.add(this@PlaybackService, "playback suppressed: reason $reason")
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                 shuffleTracks = player.shuffleModeEnabled
@@ -341,11 +375,13 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) PlaybackLog.add(this@PlaybackService, "queue ended")
             // キューの最後の曲を聞き終えたときも記録を確定する
             if (playbackState == Player.STATE_ENDED) listen.finish()
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            PlaybackLog.add(this@PlaybackService, "ERROR ${error.errorCodeName}: ${error.message}")
             lastError = getString(io.github.oke1943.azsaplayer.R.string.playback_error, player.currentMediaItem?.mediaMetadata?.title ?: "", error.errorCodeName)
             publishExtras()
             // 次の曲があれば進める
@@ -358,6 +394,25 @@ class PlaybackService : MediaSessionService() {
     }
 
     private inner class SessionCallback : MediaSession.Callback {
+        // 調査用：イヤホンのボタンや他のアプリからの再生・停止の指示を、送り主とともに記録する
+        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+            @Suppress("DEPRECATION")
+            val key = intent.getParcelableExtra<android.view.KeyEvent>(Intent.EXTRA_KEY_EVENT)
+            if (key?.action == android.view.KeyEvent.ACTION_DOWN) {
+                PlaybackLog.add(this@PlaybackService, "media button ${android.view.KeyEvent.keyCodeToString(key.keyCode)} from ${controllerInfo.packageName}")
+            }
+            return false
+        }
+
+        @Deprecated("Deprecated in Media3")
+        override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
+            if (playerCommand == Player.COMMAND_PLAY_PAUSE && controller.packageName != packageName) {
+                PlaybackLog.add(this@PlaybackService, "play/pause command from ${controller.packageName}")
+            }
+            @Suppress("DEPRECATION")
+            return super.onPlayerCommandRequest(session, controller, playerCommand)
+        }
+
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(CMD_SET_SHUFFLE, Bundle.EMPTY))

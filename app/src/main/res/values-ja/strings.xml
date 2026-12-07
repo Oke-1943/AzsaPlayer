@@ -295,4 +295,8 @@
     <string name="crash_title">前回アプリが停止しました</string>
     <string name="crash_message">アプリが停止した原因の記録です。「共有」でメールやメモなどに送れます。この記録は端末の中にだけ保存され、自動で送られることはありません。</string>
     <string name="crash_share">共有</string>
+    <string name="playback_log">再生の記録</string>
+    <string name="playback_log_message">再生が止まった・始まった理由、操作した相手、音の出力先の変化を記録しています。再生が勝手に止まるときの原因調査用です。端末の中にだけ保存され、自動で送られることはありません。</string>
+    <string name="playback_log_empty">まだ記録はありません。</string>
+    <string name="playback_log_clear">消去</string>
 </resources>

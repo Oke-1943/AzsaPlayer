@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -424,10 +425,44 @@ fun AdvancedSettingsScreen(onBack: () -> Unit, onOpenTagDump: () -> Unit, onOpen
             ).show()
         }
     }
+    // 再生の記録（調査用）：再生が止まった理由などを見て、共有できる
+    var showLog by remember { mutableStateOf<String?>(null) }
+    showLog?.let { text ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showLog = null },
+            title = { Text(stringResource(R.string.playback_log)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.playback_log_message), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text.ifBlank { stringResource(R.string.playback_log_empty) }, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(enabled = text.isNotBlank(), onClick = {
+                    context.startActivity(android.content.Intent.createChooser(
+                        android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_SUBJECT, "AzsaPlayer playback log")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} / Android ${android.os.Build.VERSION.RELEASE}\n\n$text"),
+                        null,
+                    ))
+                }) { Text(stringResource(R.string.crash_share)) }
+            },
+            dismissButton = {
+                Row {
+                    androidx.compose.material3.TextButton(onClick = { io.github.oke1943.azsaplayer.playback.PlaybackLog.clear(context); showLog = "" }) { Text(stringResource(R.string.playback_log_clear)) }
+                    androidx.compose.material3.TextButton(onClick = { showLog = null }) { Text(stringResource(R.string.close)) }
+                }
+            },
+        )
+    }
     SettingsScaffold(title = stringResource(R.string.set_advanced), onBack = onBack) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             ClickRow(stringResource(R.string.tag_dump), onClick = onOpenTagDump)
             ClickRow(stringResource(R.string.scan_errors), onClick = onOpenErrors)
+            ClickRow(stringResource(R.string.playback_log)) { showLog = io.github.oke1943.azsaplayer.playback.PlaybackLog.read(context) }
             SectionHeader(stringResource(R.string.set_manage_settings))
             ClickRow(stringResource(R.string.export_settings)) { export.launch("azsaplayer-settings.json") }
             ClickRow(stringResource(R.string.import_settings)) { import.launch(arrayOf("application/json", "text/plain", "*/*")) }

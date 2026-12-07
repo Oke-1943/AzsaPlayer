@@ -15,8 +15,8 @@ android {
         // 対象はHiBy R4（Android 12）のみ
         minSdk = 31
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.6.10"
+        versionCode = 18
+        versionName = "0.6.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
